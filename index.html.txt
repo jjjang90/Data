@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현장 계측관리 대시보드</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f3f6fb;--panel:#fff;--ink:#172338;--muted:#68778d;--line:#e5ebf3;--navy:#14243c;--blue:#2563eb;--teal:#0f9d91;--amber:#d97706;--red:#dc4b4b;--green:#16845b;--shadow:0 8px 24px rgba(24,43,73,.07)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Pretendard","Noto Sans KR",Arial,sans-serif}
+header{background:linear-gradient(120deg,#14243c,#1d4168);color:#fff;padding:24px clamp(18px,4vw,52px) 22px}
+.top{display:flex;justify-content:space-between;gap:18px;align-items:center;flex-wrap:wrap}.eyebrow{font-size:11px;letter-spacing:.14em;color:#9fb9d8;font-weight:700}.title{font-size:25px;font-weight:800;margin:4px 0}.subtitle{color:#c4d3e5;margin:0}.tag{border:1px solid #5e7898;border-radius:999px;padding:7px 12px;color:#d9e8f8;font-size:12px}
+main{max-width:1520px;margin:auto;padding:22px clamp(14px,3vw,36px) 48px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}.toolbar input,.toolbar select{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--ink);font:inherit}.toolbar input{min-width:210px;flex:1}.btn{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;background:var(--blue);color:white}.btn.secondary{background:#e8eef8;color:#23466f}.btn:hover{filter:brightness(.96)}
+.grid{display:grid;gap:15px}.kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px 18px;box-shadow:var(--shadow);min-width:0}.k-label{color:var(--muted);font-size:12px;font-weight:700}.k-value{font-size:23px;font-weight:800;margin:5px 0 0;letter-spacing:-.02em;word-break:break-word}
+/* 측정방향 드롭다운 스타일 */
+.dir-select{width:100%;margin-top:6px;padding:7px 10px;font-size:18px;font-weight:800;color:var(--ink);background:#f8fafd;border:1px solid var(--line);border-radius:9px;cursor:pointer;font-family:inherit}
+/* 좌우 카드 테두리 길이 통일 */
+.main-split{grid-template-columns:1.05fr .95fr;margin-bottom:16px;align-items:stretch}
+.split-card{display:flex;flex-direction:column;height:880px}
+.section-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 12px;font-size:16px;flex-shrink:0}.section-title small{font-size:11px;color:var(--muted);font-weight:500}
+.chart-wrap{position:relative;flex:1;min-height:0;width:100%}
+.table-scroll{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12px}
+th{position:sticky;top:0;z-index:2;font-size:11px;color:var(--muted);font-weight:700;background:#f4f7fc}
+th:first-child,td:first-child{text-align:center;font-weight:700;background:#fafbfd;position:sticky;left:0;z-index:1}
+th:first-child{z-index:3;background:#eef3fa}
+tbody tr:hover td{background:#f5f9ff}
+/* 절댓값 최대치 음영 강조 */
+td.max-abs{background:#fef08a !important;color:#854d0e;font-weight:800}
+.stage{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;flex-shrink:0}.stage div{padding:11px 6px;border-radius:9px;text-align:center;font-size:11px;font-weight:700;line-height:1.45}.stage span{display:block;font-size:10px;font-weight:600;margin-top:2px;opacity:.92}
+.s0{background:#e8f5ef;color:#14734e}.s1{background:#e6f5ee;color:#16845b}.s2{background:#ffead8;color:#ea580c}.s3{background:#fde8e8;color:#dc2626}
+footer{color:var(--muted);font-size:11px;padding:16px 2px 0}.muted{color:var(--muted)}.empty{text-align:center;padding:24px;color:var(--muted)}
+@media(max-width:1024px){.main-split{grid-template-columns:1fr}.split-card{height:680px}}
+@media(max-width:720px){.kpis{grid-template-columns:repeat(2,1fr)}.stage{grid-template-columns:repeat(2,1fr)}}
+@media print{body{background:white}.card{box-shadow:none;break-inside:avoid}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}.toolbar .btn{display:none}}
+</style>
+</head>
+<body>
+<header>
+ <div class="top">
+  <div><div class="eyebrow">FIELD INSTRUMENTATION · PROJECT CONTROL</div><div class="title">현장 계측관리 대시보드</div><p class="subtitle">굴착공사 중심 · 지중경사계 심도별 변위 그래프 및 측정 데이터 통합 관리</p></div>
+  <div class="tag">구글 시트 실시간 연동</div>
+ </div>
+</header>
+<main>
+ <div class="toolbar">
+  <input id="project" value="현장명 불러오는 중..." aria-label="현장명">
+  <select id="roundFilter"><option value="all">전체 측정 회차 비교</option></select>
+  <button class="btn secondary" onclick="window.print()">인쇄 / PDF 저장</button>
+  <button class="btn" onclick="downloadCSV()">측정 데이터 CSV</button>
+ </div>
+
+ <!-- 상단 4개 카드: 홀번호 / 계측항목 / 설치위치 / 측정방향(D1·E1 드롭다운) -->
+ <section class="grid kpis">
+  <div class="card">
+   <div class="k-label">홀번호</div>
+   <div class="k-value" id="metaHole">-</div>
+  </div>
+  <div class="card">
+   <div class="k-label">계측항목</div>
+   <div class="k-value" id="metaItem">-</div>
+  </div>
+  <div class="card">
+   <div class="k-label">설치위치</div>
+   <div class="k-value" id="metaLoc">-</div>
+  </div>
+  <div class="card">
+   <div class="k-label">측정방향</div>
+   <select id="dirFilter" class="dir-select" aria-label="측정방향">
+    <option value="dir1">-</option>
+    <option value="dir2">-</option>
+   </select>
+  </div>
+ </section>
+
+ <!-- 좌측 세로형 그래프 / 우측 0.5m 간격 측정 데이터 테이블 (높이 동일) -->
+ <section class="grid main-split">
+  <div class="card split-card">
+   <h3 class="section-title" id="chartTitle">심도별 변위 그래프</h3>
+   <div class="stage">
+    <div class="s0">안전<br>1차 이하<span>측정치＜44.4mm</span></div>
+    <div class="s1">주의 (1차)<br>녹색 점선<span>44.4mm≤측정치＜59.2mm</span></div>
+    <div class="s2">특별관리 (2차)<br>주황색 점선<span>59.2mm≤측정치＜74.0mm</span></div>
+    <div class="s3">위험 (3차)<br>빨간색 점선<span>74.0mm＜측정치</span></div>
+   </div>
+   <div class="chart-wrap">
+    <canvas id="aaChart"></canvas>
+   </div>
+  </div>
+
+  <div class="card split-card">
+   <h3 class="section-title">심도별 측정 데이터 <small id="tableStatus">심도 30m (단위: mm)</small></h3>
+   <div class="table-scroll">
+    <table id="dataTable">
+     <thead><tr><th>심도(m)</th></tr></thead>
+     <tbody><tr><td class="empty">데이터 불러오는 중...</td></tr></tbody>
+    </table>
+   </div>
+  </div>
+ </section>
+
+ <section class="card">
+  <h3 class="section-title">관리기준 참고값 <small>매뉴얼 예시값 · 현장 확정값 아님</small></h3>
+  <div class="table-scroll" style="flex:none;max-height:none"><table style="min-width:0"><thead><tr><th style="position:static;text-align:left">계측 항목</th><th style="position:static;text-align:left">1차</th><th style="position:static;text-align:left">2차</th><th style="position:static;text-align:left">3차</th></tr></thead><tbody>
+   <tr><td style="position:static;text-align:left">지중경사계(토사)</td><td style="text-align:left">2mm / 7일</td><td style="text-align:left">4mm / 7일</td><td style="text-align:left">10mm / 7일</td></tr>
+   <tr><td style="position:static;text-align:left">지중경사계(암반)</td><td style="text-align:left">1mm / 1일</td><td style="text-align:left">2mm / 1일</td><td style="text-align:left">4mm / 1일</td></tr>
+   <tr><td style="position:static;text-align:left">지표침하계</td><td style="text-align:left">15mm*</td><td style="text-align:left">20mm*</td><td style="text-align:left">25mm</td></tr>
+   <tr><td style="position:static;text-align:left">건물경사계</td><td style="text-align:left">1/1,000</td><td style="text-align:left">1/850</td><td style="text-align:left">1/500</td></tr>
+  </tbody></table></div>
+  <p class="muted" style="font-size:11px;margin:9px 0 0">* 지표침하계는 3차 기준 25mm를 기준으로 0.6배·0.8배 적용한 값. 지중경사계 기준은 지반조건별 표의 값이며, 계측값 정의·평가기간을 원문과 함께 확인해야 합니다.</p>
+ </section>
+
+ <footer>자료 출처: 「지하안전평가서 표준매뉴얼(개정 4판, 2024.10)」 제7장 지하안전확보방안 수립, 7.1 계측계획(인쇄면 171~173쪽 및 계측관리기준 표). 본 화면은 검토용 대시보드 시안이며 법정·설계 기준을 대체하지 않습니다.</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let rawResult = { meta: {}, criteria: {}, seriesByDir: { dir1: [], dir2: [] } };
+let chartInstance = null;
+
+const PALETTE = [
+  "#64748b", "#2563eb", "#0f9d91", "#0284c7", "#7c3aed",
+  "#059669", "#4f46e5", "#0d9488", "#1d4ed8", "#334155"
+];
+
+function getCurrentSeries() {
+  const dirKey = $("dirFilter").value || "dir1";
+  return (rawResult.seriesByDir && rawResult.seriesByDir[dirKey]) ? rawResult.seriesByDir[dirKey] : [];
+}
+
+function getCurrentDirLabel() {
+  const dirKey = $("dirFilter").value || "dir1";
+  return dirKey === "dir2" ? (rawResult.meta.dir2 || "B-B") : (rawResult.meta.dir1 || "A-A");
+}
+
+window.onload = function() {
+  // 구글 시트(google.script.run) 대신 같은 폴더의 data.json을 초고속으로 읽어옴
+  fetch('./data.json?t=' + Date.now())
+    .then(res => {
+      if (!res.ok) throw new Error('data.json 파일을 찾을 수 없습니다.');
+      return res.json();
+    })
+    .then(function(res) {
+      rawResult = res || { meta: {}, criteria: {}, seriesByDir: { dir1: [], dir2: [] } };
+      renderMeta(rawResult.meta);
+      populateRoundFilter();
+      updateAll();
+    })
+    .catch(function(err) {
+      $("project").value = "";
+      $("dataTable").querySelector("tbody").innerHTML = `<tr><td class="empty" style="color:#dc4b4b">로드 실패: ${err.message}</td></tr>`;
+    });
+};
+
+function renderMeta(meta) {
+  $("project").value = meta.projectName || "";
+  $("metaHole").textContent = meta.holeName || "-";
+  $("metaItem").textContent = meta.item || "-";
+  $("metaLoc").textContent  = meta.loc || "-";
+
+  const dirSelect = $("dirFilter");
+  dirSelect.innerHTML =
+    `<option value="dir1">${meta.dir1 || "A-A"}</option>` +
+    `<option value="dir2">${meta.dir2 || "B-B"}</option>`;
+}
+
+function populateRoundFilter() {
+  const series = getCurrentSeries();
+  const select = $("roundFilter");
+  const prevVal = select.value;
+  select.innerHTML = `<option value="all">전체 측정 회차 비교 (${series.length}건)</option>` +
+    series.map((s, idx) => `<option value="${idx}">${s.displayName}</option>`).join("");
+  if (prevVal !== "all" && Number(prevVal) < series.length) {
+    select.value = prevVal;
+  } else {
+    select.value = "all";
+  }
+}
+
+function updateAll() {
+  const selectedIdx = $("roundFilter").value;
+  $("chartTitle").textContent = `심도별 변위 그래프 (${getCurrentDirLabel()})`;
+  renderChart(selectedIdx);
+  renderTable(selectedIdx);
+}
+
+function renderChart(selectedIdx) {
+  const series = getCurrentSeries();
+  const criteria = rawResult.criteria || {};
+  if (!series.length) {
+    if (chartInstance) chartInstance.destroy();
+    return;
+  }
+
+  const targetSeries = selectedIdx === "all"
+    ? series
+    : [series[Number(selectedIdx)]].filter(Boolean);
+
+  const datasets = [];
+
+  // 1) 1차(녹색), 2차(주황색), 3차(빨간색) 관리기준선 추가 (P3:U63)
+  const addCriteriaLine = (pts, label, color, dash) => {
+    if (pts && pts.length > 0) {
+      datasets.push({
+        label,
+        data: pts,
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: 2,
+        borderDash: dash,
+        pointRadius: 0,
+        showLine: true,
+        tension: 0
+      });
+    }
+  };
+
+  addCriteriaLine(criteria.c1Neg, "1차 기준(-)", "#16845b", [6, 4]);
+  addCriteriaLine(criteria.c1Pos, "1차 기준(+)", "#16845b", [6, 4]);
+  addCriteriaLine(criteria.c2Neg, "2차 기준(-)", "#ea580c", [6, 4]);
+  addCriteriaLine(criteria.c2Pos, "2차 기준(+)", "#ea580c", [6, 4]);
+  addCriteriaLine(criteria.c3Neg, "3차 기준(-)", "#dc2626", [4, 3]);
+  addCriteriaLine(criteria.c3Pos, "3차 기준(+)", "#dc2626", [4, 3]);
+
+  // 2) 측정 데이터 선 추가
+  targetSeries.forEach((s, idx) => {
+    const color = PALETTE[idx % PALETTE.length];
+    datasets.push({
+      label: s.displayName,
+      data: s.points.map(p => ({ x: p.disp, y: p.depth })),
+      borderColor: color,
+      backgroundColor: color,
+      borderWidth: 2,
+      pointRadius: 2,
+      tension: 0.1,
+      showLine: true
+    });
+  });
+
+  // Y축 최대 심도 계산 (0.5m 단위 올림)
+  const allDepths = series.flatMap(s => s.points.map(p => p.depth));
+  const maxDepth = Math.ceil(Math.max(...allDepths, 10) * 2) / 2;
+
+  if (chartInstance) chartInstance.destroy();
+
+  const ctx = $("aaChart").getContext("2d");
+  chartInstance = new Chart(ctx, {
+    type: "scatter",
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: {
+          min: -100,
+          max: 100,
+          title: { display: true, text: "변위량 (mm)", font: { weight: "bold" } },
+          ticks: { stepSize: 20 },
+          grid: {
+            color: ctx => ctx.tick && ctx.tick.value === 0 ? "#475569" : "#e5ebf3",
+            lineWidth: ctx => ctx.tick && ctx.tick.value === 0 ? 1.5 : 1
+          }
+        },
+        y: {
+          reverse: true,
+          min: 0,
+          max: maxDepth,
+          title: { display: true, text: "심도 (m)", font: { weight: "bold" } },
+          ticks: {
+            stepSize: 0.5,
+            callback: v => Number(v).toFixed(1)
+          },
+          grid: { color: "#e5ebf3" }
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => `${ctx.dataset.label} | 심도: ${Number(ctx.parsed.y).toFixed(1)}m, 변위: ${Number(ctx.parsed.x).toFixed(2)}mm`
+          }
+        }
+      }
+    }
+  });
+}
+
+// 우측 0.5m 간격 심도별 측정 데이터 테이블 생성 (절댓값 최대치 음영 표시)
+function renderTable(selectedIdx) {
+  const series = getCurrentSeries();
+  const table = $("dataTable");
+  if (!series.length) {
+    table.querySelector("tbody").innerHTML = `<tr><td class="empty">표시할 데이터가 없습니다.</td></tr>`;
+    $("tableStatus").textContent = `데이터 없음`;
+    return;
+  }
+
+  const targetSeries = selectedIdx === "all"
+    ? series
+    : [series[Number(selectedIdx)]].filter(Boolean);
+
+  const depthSet = new Set();
+  targetSeries.forEach(s => s.points.forEach(p => depthSet.add(Number(p.depth).toFixed(1))));
+  const depths = [...depthSet].map(Number).sort((a, b) => a - b);
+
+  const lookup = targetSeries.map(s => {
+    const map = {};
+    let maxAbs = 0;
+    s.points.forEach(p => {
+      const k = Number(p.depth).toFixed(1);
+      map[k] = p.disp;
+      const absVal = Math.abs(p.disp);
+      if (absVal > maxAbs) maxAbs = absVal;
+    });
+    return { map, maxAbs };
+  });
+
+  const thead = `<tr><th>심도(m)</th>${targetSeries.map(s => `<th>${s.label}<br><span style="font-weight:400;font-size:10px">${s.date || ""}</span></th>`).join("")}</tr>`;
+  const tbody = depths.map(d => {
+    const key = d.toFixed(1);
+    const cells = lookup.map(item => {
+      const val = item.map[key];
+      if (val === undefined) return `<td>-</td>`;
+      const isMax = item.maxAbs > 0 && Math.abs(val) === item.maxAbs;
+      return `<td class="${isMax ? "max-abs" : ""}">${Number(val).toFixed(2)}</td>`;
+    });
+    return `<tr><td>${key}</td>${cells.join("")}</tr>`;
+  }).join("");
+
+  table.querySelector("thead").innerHTML = thead;
+  table.querySelector("tbody").innerHTML = tbody;
+
+  const maxDepthText = depths.length > 0 ? Math.max(...depths) : 30;
+  $("tableStatus").textContent = `심도 ${maxDepthText}m · ${targetSeries.length}개 회차 (단위: mm)`;
+}
+
+function downloadCSV() {
+  const series = getCurrentSeries();
+  const dirLabel = getCurrentDirLabel();
+  const header = ["심도(m)", ...series.map(s => s.displayName)];
+  const depthSet = new Set();
+  series.forEach(s => s.points.forEach(p => depthSet.add(Number(p.depth).toFixed(1))));
+  const depths = [...depthSet].map(Number).sort((a, b) => a - b);
+
+  const lookup = series.map(s => {
+    const map = {};
+    s.points.forEach(p => { map[Number(p.depth).toFixed(1)] = p.disp; });
+    return map;
+  });
+
+  const rows = [header, ...depths.map(d => {
+    const key = d.toFixed(1);
+    return [key, ...lookup.map(m => m[key] !== undefined ? m[key] : "")];
+  })];
+
+  const csv = rows.map(r => r.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${rawResult.meta.holeName || "계측기"}_${dirLabel}_심도별변위.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+$("dirFilter").addEventListener("change", () => {
+  populateRoundFilter();
+  updateAll();
+});
+
+$("roundFilter").addEventListener("change", updateAll);
+</script>
+</body>
+</html>
